@@ -1,0 +1,237 @@
+import os
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+
+PAGE1_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOVE YOU. - RENAD</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #060306;
+      font-family: "Georgia", "Times New Roman", serif;
+      transition: opacity 0.9s ease;
+    }
+    body.fade-out { opacity: 0; }
+    canvas#stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+    .center-message {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #ffe8ef;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: scale(0.92);
+      transition: opacity 1s ease, transform 1s ease;
+      pointer-events: none;
+      text-align: center;
+      user-select: none;
+    }
+    .main-line {
+      font-size: clamp(26px, 4.8vw, 44px);
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-shadow: 0 0 10px rgba(255, 130, 165, 0.95), 0 0 26px rgba(255, 45, 100, 0.8);
+    }
+    .sub-name {
+      font-size: clamp(20px, 3.4vw, 32px);
+      font-weight: 600;
+      letter-spacing: 3px;
+      color: #ffd1df;
+      text-shadow: 0 0 10px rgba(255, 120, 160, 0.9), 0 0 22px rgba(255, 45, 100, 0.75);
+    }
+    .center-message.visible {
+      opacity: 1;
+      transform: scale(1);
+      animation: textPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes textPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="center-message" id="centerMessage">
+    <span class="main-line">LOVE YOU.</span>
+    <span class="sub-name">RENAD</span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+    const centerMessage = document.getElementById("centerMessage");
+
+    let width = 0, height = 0;
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    function heartPoint(t, scale) {
+      const x = 16 * Math.pow(Math.sin(t), 3);
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      return { x: width / 2 + x * scale, y: height / 2 - 18 + y * scale };
+    }
+
+    const totalPoints = 140;
+    let drawnFloat = 0;
+    let finishedDrawing = false;
+    let navigated = false;
+    let pulsePhase = 0;
+    const drawSpeed = 0.12;
+
+    const palette = ["#ff3366", "#ff5c85", "#ff85a3", "#ff4775"];
+    const miniHearts = Array.from({ length: 30 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      size: 0.45 + Math.random() * 0.7,
+      speedY: 0.3 + Math.random() * 0.75,
+      driftX: (Math.random() - 0.5) * 0.5,
+      alpha: 0.3 + Math.random() * 0.5,
+      color: palette[Math.floor(Math.random() * palette.length)]
+    }));
+
+    function drawMiniHeart(x, y, size, alpha, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(size, size);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.bezierCurveTo(-10, -4, -18, 4, -10, 14);
+      ctx.lineTo(0, 24);
+      ctx.lineTo(10, 14);
+      ctx.bezierCurveTo(18, 4, 10, -4, 0, 6);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawProgressiveHeart(count, pulseScale) {
+      const scale = (Math.min(width, height) / 42) * pulseScale;
+      ctx.save();
+      ctx.font = `700 ${Math.max(10, Math.round(scale * 0.65))}px Arial, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < count; i++) {
+        const t = (i / totalPoints) * Math.PI * 2;
+        const pt = heartPoint(t, scale);
+        ctx.fillStyle = i % 3 === 0 ? "#ff8aa8" : i % 2 === 0 ? "#ff4d79" : "#ffd6e0";
+        ctx.shadowColor = "#ff2e63";
+        ctx.shadowBlur = 10;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(Math.sin(t) * 0.22);
+        ctx.fillText("I LOVE YOU", 0, 0);
+        ctx.restore();
+      }
+
+      if (!finishedDrawing && count > 0) {
+        const tipT = ((count - 1) / totalPoints) * Math.PI * 2;
+        const tip = heartPoint(tipT, scale);
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, Math.max(5, scale * 0.4), 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "#ff4d79";
+        ctx.shadowBlur = 18;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function goNext() {
+      if (navigated) return;
+      navigated = true;
+      document.body.classList.add("fade-out");
+      setTimeout(() => { window.location.href = "renad_page.html"; }, 850);
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, width, height);
+      for (const h of miniHearts) {
+        h.y -= h.speedY;
+        h.x += h.driftX;
+        if (h.y < -30) { h.y = height + 30; h.x = Math.random() * width; }
+        if (h.x < -30) h.x = width + 30;
+        if (h.x > width + 30) h.x = -30;
+        drawMiniHeart(h.x, h.y, h.size, h.alpha, h.color);
+      }
+
+      if (!finishedDrawing) {
+        drawnFloat = Math.min(totalPoints, drawnFloat + drawSpeed);
+        const currentCount = Math.floor(drawnFloat);
+        drawProgressiveHeart(currentCount, 1);
+        if (currentCount >= totalPoints) {
+          finishedDrawing = true;
+          centerMessage.classList.add("visible");
+          setTimeout(goNext, 3200);
+        }
+      } else {
+        pulsePhase += 0.035;
+        drawProgressiveHeart(totalPoints, 1 + Math.sin(pulsePhase) * 0.025);
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>
+"""
+
+
+def run_step1():
+    out = Path(__file__).with_name("love_heart_slow.html")
+    out.write_text(PAGE1_HTML, encoding="utf-8")
+    webbrowser.open(out.resolve().as_uri())
+
+
+def launch_quiet():
+    if os.environ.get("STEP1_QUIET") == "1":
+        run_step1()
+        return
+    env = os.environ.copy()
+    env["STEP1_QUIET"] = "1"
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if os.name == "nt" and pythonw.exists():
+        subprocess.Popen(
+            [str(pythonw), str(Path(__file__).resolve())],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    else:
+        run_step1()
+
+
+if __name__ == "__main__":
+    launch_quiet()
